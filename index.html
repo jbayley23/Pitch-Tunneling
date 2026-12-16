@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pitch tunneling leaderboard</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Leaderboard of 2026 MLB pitchers ranked by a pitch tunneling score (TS+), built from Statcast pitch-pair data. Filter starters and relievers, set a minimum sample, search by name and sort any column. Includes a scatter chart of tunnel score against chase rate. Also called a pitch deception or pitch sequencing metric.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+body{margin:0}
+/* Layout: one column, chart first, then findings, then a filterable table. Cool neutral ground, one blue accent. */
+:root{
+  --bg:#f3f5f8; --surface:#ffffff; --text:#16191f; --muted:#5b6370; --line:#e1e5ea; --grid:#e7e7e7;
+  --series:#257de0; --series-soft:rgba(37,125,224,.10); --neg:#b7bec9; --chip:#eceff3; --hover:#f6f8fb;
+  --font-body:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --font-head:'Space Grotesk','Inter',system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f1114; --surface:#191919; --text:#efefef; --muted:#9c9c9c; --line:#2b2e33; --grid:#303030;
+    --series:#338ced; --series-soft:rgba(51,140,237,.16); --neg:#4b515b; --chip:#25282d; --hover:#202226; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f1114; --surface:#191919; --text:#efefef; --muted:#9c9c9c; --line:#2b2e33; --grid:#303030;
+  --series:#338ced; --series-soft:rgba(51,140,237,.16); --neg:#4b515b; --chip:#25282d; --hover:#202226; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font:400 15px/1.55 var(--font-body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 56px}
+.wrap{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:20px;min-width:0}
+h1,h2{font-family:var(--font-head);text-wrap:balance;margin:0;letter-spacing:-.01em}
+h1{font-size:clamp(26px,4.4vw,38px);line-height:1.1;font-weight:700}
+h2{font-size:18px;font-weight:600}
+p{margin:0}
+.sub{color:var(--muted);margin-top:8px;max-width:68ch}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px;min-width:0}
+.explain{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.explain h2{margin-bottom:6px;font-size:15px}
+.explain p{color:var(--muted);font-size:14px;max-width:62ch}
+.explain strong{color:var(--text);font-weight:600}
+@media (max-width:720px){.explain{grid-template-columns:1fr}}
+.controls{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:end}
+.field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.field>label,.field>span{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);font-weight:500}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
+.seg button{all:unset;cursor:pointer;padding:7px 12px;font-size:14px;color:var(--muted);border-right:1px solid var(--line);white-space:nowrap}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--series-soft);color:var(--text);font-weight:600}
+.seg button:focus-visible,select:focus-visible,input:focus-visible,.th-btn:focus-visible,.more:focus-visible{outline:2px solid var(--series);outline-offset:2px}
+select,input[type=search]{font:inherit;font-size:14px;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-width:0}
+input[type=search]{width:200px;max-width:100%}
+.note{font-size:12.5px;color:var(--muted)}
+.chart-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;align-items:baseline;margin-bottom:10px}
+.chart-head .stat{font-size:13px;color:var(--muted)}
+.chart-head .stat b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+#chart{position:relative;width:100%;min-width:0}
+#chart svg{display:block;width:100%;height:auto;touch-action:pan-y}
+#chart text{fill:var(--muted);font:400 12px var(--font-body)}
+#chart .axis-title{font-size:12px}
+#chart .lbl{fill:var(--text);font-weight:600;font-size:12px;paint-order:stroke;stroke:var(--surface);stroke-width:4px}
+.tip{position:absolute;pointer-events:none;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:8px;
+  padding:8px 10px;font-size:13px;line-height:1.45;box-shadow:0 4px 18px rgba(0,0,0,.14);z-index:3;min-width:170px}
+.tip .nm{font-weight:600;font-size:14px}
+.tip .row{display:flex;justify-content:space-between;gap:14px;color:var(--muted)}
+.tip .row b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;font-size:12.5px;color:var(--muted);align-items:center}
+.legend i{display:inline-block;vertical-align:middle;margin-right:6px}
+.dotkey{width:9px;height:9px;border-radius:50%;background:var(--series)}
+.linekey{width:18px;height:2px;background:var(--muted)}
+.dashkey{width:18px;height:0;border-top:1.5px dashed var(--muted)}
+.findings{display:grid;grid-template-columns:repeat(2,1fr);gap:14px 28px;margin-top:12px}
+@media (max-width:720px){.findings{grid-template-columns:1fr}}
+.findings div{min-width:0}
+.findings h3{margin:0 0 2px;font-size:14px;font-weight:600}
+.findings p{font-size:14px;color:var(--muted)}
+.tablewrap{overflow-x:auto;margin-top:12px;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;min-width:780px;font-size:14px}
+th,td{padding:9px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap;font-variant-numeric:tabular-nums}
+th:nth-child(2),td:nth-child(2){text-align:left}
+th{font-size:12px;font-weight:500;color:var(--muted);letter-spacing:.03em;text-transform:uppercase;background:var(--surface);position:sticky;top:0}
+.th-btn{all:unset;cursor:pointer;display:inline-flex;gap:4px;align-items:center}
+.th-btn:hover{color:var(--text)}
+th[aria-sort="ascending"] .arrow::after{content:"▲"}
+th[aria-sort="descending"] .arrow::after{content:"▼"}
+th[aria-sort] {color:var(--text)}
+.arrow{font-size:9px;display:inline-block;min-width:9px}
+tbody tr:hover{background:var(--hover)}
+tbody tr:last-child td{border-bottom:0}
+td.rank{color:var(--muted);width:44px}
+td.name{font-weight:500}
+.chip{display:inline-block;font-size:11px;font-weight:600;padding:1px 6px;border-radius:5px;background:var(--chip);color:var(--muted);margin-left:8px;letter-spacing:.03em}
+.small{font-size:11px;color:var(--muted);margin-left:6px}
+.scorecell{display:inline-flex;align-items:center;gap:8px;justify-content:flex-end}
+.scorecell .num{min-width:42px;text-align:right}
+.track{position:relative;width:60px;height:8px;background:var(--chip);border-radius:4px}
+.track::after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--muted);opacity:.6}
+.bar{position:absolute;top:0;bottom:0;border-radius:4px}
+.bar.pos{background:var(--series);left:50%}
+.bar.neg{background:var(--neg);right:50%}
+.strong{font-weight:600}
+.tableinfo{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.more{all:unset;cursor:pointer;padding:7px 14px;border:1px solid var(--line);border-radius:8px;font-size:14px;font-weight:500;background:var(--surface)}
+.more:hover{background:var(--hover)}
+.empty{padding:26px;text-align:center;color:var(--muted)}
+.foot{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:6px;max-width:80ch}
+@media (max-width:600px){
+  table{min-width:0;font-size:13px}
+  th,td{padding:8px 6px}
+  th:nth-child(6),td:nth-child(6),th:nth-child(8),td:nth-child(8){display:none}
+  .track,.small{display:none}
+  td.name{white-space:normal;min-width:96px}
+  .chip{margin-left:5px}
+  td.rank{width:28px}
+  .scorecell .num{min-width:0}
+}
+@media (prefers-reduced-motion:no-preference){.bar{transition:width .2s}}
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Pitch tunneling leaderboard</h1>
+    <p class="sub">2026 MLB regular season. <span id="meta"></span> A pitcher tunnels well when two pitches look alike for as long as possible, then finish far apart.</p>
+  </header>
+
+  <section class="card explain" aria-label="How to read the scores">
+    <div>
+      <h2>TS+ (tunnel score)</h2>
+      <p>For each pair of back-to-back pitches of different types, we compare how far apart they finish at the plate with how far apart they were <strong>23.8 feet out</strong>, where a hitter has to start deciding. <strong>100 is average for the same pitch pairs</strong> (fastball then slider, and so on), so a 115 means the pair separates 15% more late relative to early than usual.</p>
+    </div>
+    <div>
+      <h2>TS+ (release adjusted)</h2>
+      <p>Pitchers who release every pitch from nearly the same spot start with an edge. This version removes it, by comparing pitchers with similar release consistency. Use it to see tunneling beyond a repeatable arm slot. <strong>Release gap</strong> is the average distance in inches between the two pitches at release.</p>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Filters">
+    <div class="controls">
+      <div class="field"><span id="roleLbl">Role</span>
+        <div class="seg" role="group" aria-labelledby="roleLbl" id="roleSeg">
+          <button type="button" data-v="all" aria-pressed="true">All</button>
+          <button type="button" data-v="SP" aria-pressed="false">Starters</button>
+          <button type="button" data-v="RP" aria-pressed="false">Relievers</button>
+        </div>
+      </div>
+      <div class="field"><label for="minPairs">Minimum pairs</label>
+        <select id="minPairs"><option value="100">100+</option><option value="200">200+ (recommended)</option><option value="400">400+</option><option value="800">800+</option></select>
+      </div>
+      <div class="field"><span id="scoreLbl">Score</span>
+        <div class="seg" role="group" aria-labelledby="scoreLbl" id="scoreSeg">
+          <button type="button" data-v="ts" aria-pressed="true">TS+</button>
+          <button type="button" data-v="tsr" aria-pressed="false">Release adjusted</button>
+        </div>
+      </div>
+      <div class="field"><label for="q">Find a pitcher</label><input id="q" type="search" placeholder="Name" autocomplete="off"></div>
+    </div>
+    <p class="note" style="margin-top:10px">Starter means about 25 or more pitch pairs per appearance. Samples under 200 pairs are noisy, so treat those names with care.</p>
+  </section>
+
+  <section class="card" aria-label="Tunnel score against chase rate">
+    <div class="chart-head">
+      <h2>Tighter tunnels go with more chasing</h2>
+      <div class="stat" id="stat"></div>
+    </div>
+    <div id="chart" role="img" aria-label="Scatter chart of each pitcher's tunnel score against how often hitters chase his pitches out of the zone compared with average. The table below lists the same values."></div>
+    <div class="legend">
+      <span><i class="dotkey"></i>One pitcher</span>
+      <span><i class="linekey"></i>Trend across pitchers</span>
+      <span><i class="dashkey"></i>Average (100 on the score, 0 on chase)</span>
+    </div>
+    <div class="findings">
+      <div><h3>Hitters chase more against tight tunnels</h3><p>Pair by pair, a tunnel gap half the usual size for that pitch combination goes with about 6 more percentage points of chase, after accounting for location, velocity, count and handedness.</p></div>
+      <div><h3>Whiffs follow plate separation</h3><p>Once a hitter swings, tunnel gap by itself does not change the whiff rate. The distance between the pitches at the plate does, at about 1.8 points per standard deviation.</p></div>
+      <div><h3>The score is stable</h3><p>Split a season by game and a pitcher's TS+ correlates 0.81 with itself, so it describes something repeatable. Release consistency explains part of it (correlation of -0.37).</p></div>
+      <div><h3>What it does not show yet</h3><p>No detectable link between TS+ and a pitcher's overall run prevention. Samples are small and pitch movement and batter quality are not controlled, so this is a descriptive metric, not proof of cause.</p></div>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Leaderboard table">
+    <h2>Leaderboard</h2>
+    <div class="tablewrap">
+      <table>
+        <thead><tr id="thead"></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div class="tableinfo"><span class="note" id="count"></span><button class="more" id="more" type="button">Show 25 more</button></div>
+    <p class="note" style="margin-top:12px">Chase and whiff columns (whiffs show on wider screens) are percentage points against the average pitcher throwing the same pitch combinations. Positive is better for the pitcher.</p>
+  </section>
+
+  <footer class="foot">
+    <p><strong style="color:var(--text);font-weight:600">Method.</strong> Pitch paths are rebuilt from Statcast release velocity and acceleration, anchored to where each pitch crossed the plate. A pair is two consecutive pitches of different types in the same plate appearance. A pitcher's TS+ is total plate separation divided by total tunnel separation, compared with what the same pitch pairs produce league-wide.</p>
+    <p>Source: Baseball Savant Statcast via pybaseball, regular season. Pitchers with at least 100 pairs.</p>
+  </footer>
+</div>
+
+<script>
+const RAW = [["Garrett Whitlock",302,5.7,122.5,119.1,2.6,0.164,0.095],["Kevin Ginkel",385,5.3,118.7,113.1,2.2,0.027,-0.007],["Devin Williams",284,6.5,118.4,115.9,2.75,0.103,0.064],["Cole Sulser",476,9.3,117.9,117.4,3.2,0.005,0.045],["Kyle Bradish",1332,45.9,117.8,118.9,3.56,-0.0,0.02],["Jonathan Loáisiga",431,6.8,117.5,112.0,2.2,0.051,0.011],["Brock Stewart",207,7.4,117.4,112.0,2.23,0.035,0.024],["Justin Sterner",375,8.2,117.2,111.5,2.17,0.039,0.066],["Griffin Jax",1093,32.1,115.8,114.2,2.92,0.046,0.055],["Jordan Montgomery",220,16.9,115.6,110.5,2.26,0.037,-0.012],["José Alvarado",389,5.8,115.5,115.3,3.27,0.031,0.063],["Trevor Martin",138,17.2,115.0,112.2,2.68,-0.067,-0.06],["Trent Thornton",360,7.5,114.9,119.2,4.5,0.016,-0.014],["Blake Snell",331,36.8,114.6,112.8,2.89,0.061,0.048],["Ethan Roberts",199,8.7,114.4,114.8,3.41,-0.04,0.002],["Blake Treinen",228,6.7,114.4,115.3,3.53,0.03,0.033],["Mick Abel",171,42.8,113.9,107.9,2.08,0.01,0.017],["Michael McGreevy",1739,56.1,113.8,109.7,2.43,-0.01,-0.039],["Chad Dallas",130,21.7,113.7,114.5,3.5,0.082,0.004],["Ryan Watson",591,11.2,113.7,107.8,2.12,0.043,0.001],["Craig Kimbrel",296,6.6,113.2,111.8,2.96,-0.052,0.034],["Zack Wheeler",1549,55.3,113.2,108.4,2.28,0.042,0.056],["Dylan Dodd",255,5.7,113.2,118.4,4.82,0.091,0.071],["Michael Soroka",968,44.0,112.8,110.6,2.79,0.046,-0.021],["Jesse Scholtens",448,37.3,112.6,108.9,2.49,0.001,-0.025],["Will Vest",253,9.4,112.4,109.2,2.6,0.024,0.057],["Chase Burns",1017,35.1,112.2,113.1,3.52,0.036,0.079],["Grant Wolfram",413,6.9,111.8,107.8,2.43,0.041,0.039],["Garrett Crochet",272,45.3,111.8,111.2,3.15,0.048,0.046],["Josh Hader",214,5.0,111.8,118.0,5.23,0.128,0.092],["Elmer Rodríguez",220,36.7,111.6,112.2,3.47,-0.03,0.11],["Javier Assad",770,29.6,111.4,110.5,3.07,-0.087,-0.044],["Kohl Drake",198,39.6,111.3,107.2,2.41,-0.119,-0.032],["Jonathan Bowlan",462,7.8,111.2,110.7,3.18,0.022,0.071],["Mason Fluharty",435,5.4,111.2,111.0,3.27,-0.011,-0.001],["Ethan Pecko",345,43.1,111.1,108.8,2.77,-0.025,-0.03],["Cade Smith",461,6.8,110.6,107.2,2.54,0.005,0.055],["Tony Santillan",209,5.0,110.3,108.3,2.83,-0.082,-0.008],["Jake Bennett",846,42.3,110.2,105.3,2.24,0.103,0.01],["Trevor Williams",264,17.6,110.0,107.7,2.75,0.013,0.034],["Jose Quintana",418,38.0,110.0,105.8,2.38,-0.007,-0.013],["Juan Morillo",424,6.2,109.7,106.0,2.48,0.038,0.083],["Colin Holderman",353,6.7,109.6,109.3,3.22,0.072,0.099],["Emilio Pagán",231,5.2,109.5,105.1,2.34,-0.054,0.004],["Connor Thomas",204,10.7,109.5,107.5,2.83,-0.097,-0.009],["Tyler Ferguson",159,9.4,109.5,106.4,2.6,0.098,0.056],["Jordan Leasure",131,7.3,109.3,104.0,2.19,0.044,0.002],["Mason Montgomery",454,6.8,109.0,104.4,2.29,0.041,0.091],["Carson Palmquist",148,13.5,109.0,107.7,2.98,0.037,0.005],["Chase Silseth",552,7.9,108.6,108.3,3.23,0.01,0.063],["Cole Henry",134,12.2,108.6,109.9,3.66,0.065,0.042],["Will Dion",411,15.8,108.6,109.4,3.52,0.057,0.002],["Paul Blackburn",577,9.3,108.5,105.6,2.63,0.003,0.01],["Easton McGee",110,12.2,108.4,111.0,4.02,0.032,-0.037],["Jack Weisenburger",105,15.0,108.4,113.2,4.74,0.074,0.008],["Parker Messick",1486,46.4,108.4,105.8,2.7,0.016,0.024],["Kirby Yates",294,6.4,108.3,104.3,2.41,0.081,0.036],["Yerry De los Santos",126,9.0,108.2,106.1,2.81,-0.064,0.006],["Orlando Ribalta",379,8.4,108.0,105.2,2.63,0.079,-0.015],["Casey Legumina",533,10.2,108.0,108.3,3.36,-0.005,-0.041],["Yennier Cano",285,4.7,107.9,107.0,3.09,-0.039,0.042],["Gabe Speier",309,6.2,107.7,107.2,3.17,0.011,0.034],["Pierce Johnson",300,5.5,107.7,105.8,2.85,0.026,-0.07],["Drew Rasmussen",1696,56.5,107.6,109.0,3.7,0.049,0.039],["Eric Orze",284,7.9,107.5,106.3,2.99,-0.051,-0.103],["Chase Dollander",392,39.2,107.4,103.3,2.37,-0.006,0.057],["Edward Cabrera",736,40.9,107.4,106.4,3.06,0.005,0.004],["Ryne Nelson",594,31.3,107.4,105.8,2.9,0.028,-0.034],["Jonathan Pintaro",216,9.8,107.2,106.7,3.18,0.007,0.016],["Brandan Bidois",125,8.3,107.1,105.1,2.82,0.071,0.053],["Anthony Nunez",427,8.4,107.0,107.1,3.32,0.077,0.117],["Connor Brogdon",122,8.1,106.9,106.9,3.3,-0.018,-0.043],["Michael Rucker",409,11.4,106.8,107.0,3.35,0.051,0.041],["Jacob deGrom",1231,39.7,106.8,102.6,2.37,0.033,0.076],["Cristian Javier",506,29.8,106.7,104.8,2.83,0.038,0.056],["Chris Martin",140,8.8,106.6,107.6,3.57,0.12,-0.066],["Andrew Nardi",180,7.2,106.6,105.6,3.04,-0.057,0.024],["Carlos Carrasco",114,14.2,106.6,102.1,2.29,0.132,-0.041],["Edwin Díaz",120,5.7,106.5,105.4,3.01,0.021,0.019],["Cam Booser",250,6.0,106.5,108.8,3.97,0.078,-0.006],["Louis Varland",615,8.8,106.4,104.0,2.73,0.04,0.049],["Jacob Misiorowski",945,31.5,106.4,106.0,3.21,0.045,0.087],["Tim Mayza",459,7.9,106.3,104.2,2.79,-0.042,0.026],["Luke Weaver",402,6.7,106.3,100.8,2.11,0.048,0.063],["Connor Prielipp",1062,44.2,106.2,105.0,3.01,0.004,-0.025],["Andrew Kittredge",304,5.5,106.1,102.8,2.53,0.09,0.007],["Jayden Murray",122,12.2,106.0,107.0,3.56,-0.025,-0.029],["David Peterson",1357,42.4,106.0,104.5,2.92,-0.022,-0.0],["Grant Holmes",1122,36.2,106.0,101.8,2.34,0.005,-0.011],["Lake Bachar",815,15.4,106.0,110.1,4.54,-0.042,0.011],["Mason Adams",244,40.7,106.0,103.2,2.64,0.039,-0.005],["Scott Blewett",337,13.0,106.0,105.2,3.11,0.063,0.04],["Erik Sabrowski",257,4.4,106.0,104.7,2.98,0.015,0.071],["Zach Maxwell",115,10.5,105.9,104.2,2.88,-0.117,-0.078],["Jake Woodford",248,13.1,105.9,102.7,2.54,-0.012,-0.06],["Tyler Kinley",321,5.1,105.9,103.7,2.77,-0.072,-0.059],["Merrill Kelly",1454,50.1,105.7,103.4,2.73,0.037,-0.046],["Brandon Pfaadt",1060,36.6,105.7,106.1,3.4,-0.005,-0.02],["Lance McCullers Jr.",425,42.5,105.7,104.0,2.88,-0.067,-0.001],["Anthony Banda",253,6.5,105.5,105.2,3.22,-0.019,0.017],["Connelly Early",860,47.8,105.5,105.6,3.32,0.056,-0.012],["Brennan Bernardino",476,6.5,105.5,111.4,5.26,-0.033,-0.023],["Joe Ross",101,12.6,105.4,102.5,2.6,-0.0,0.034],["Mitch Keller",1021,46.4,105.4,103.4,2.79,-0.01,-0.03],["Caleb Ferguson",346,9.9,105.4,102.4,2.59,0.035,-0.011],["Logan Gilbert",1535,48.0,105.4,104.0,2.94,-0.013,0.037],["Zach Agnos",856,20.9,105.4,105.8,3.41,0.019,-0.029],["Lucas Erceg",469,9.0,105.4,101.6,2.43,0.007,-0.037],["Justin Slaten",247,7.1,105.4,104.3,3.04,0.105,0.075],["Jacob Latz",494,8.5,105.3,105.2,3.27,0.028,0.035],["Hayden Wesneski",473,43.0,105.3,105.1,3.23,-0.008,0.005],["J.T. Ginn",1123,41.6,105.3,105.6,3.38,0.019,0.036],["Bryan King",371,6.2,105.3,103.0,2.73,0.02,-0.034],["Antonio Senzatela",590,10.4,105.3,105.0,3.24,0.033,0.051],["Patrick Corbin",806,42.4,105.2,104.5,3.13,0.0,-0.049],["Brendon Little",269,9.0,105.2,106.8,3.77,0.014,0.151],["Luis García",105,7.0,105.1,105.4,3.39,0.027,-0.028],["Jose Cuas",247,10.3,105.1,104.0,3.03,0.023,0.057],["Brycen Mautz",153,19.1,105.0,104.3,3.12,-0.106,0.088],["Matt Svanson",420,10.2,105.0,102.1,2.62,-0.074,-0.041],["Kevin Gausman",1238,38.7,104.9,103.6,2.95,0.011,-0.009],["Tommy Nance",445,7.8,104.9,109.5,4.73,0.026,-0.016],["Phil Maton",255,8.2,104.9,104.6,3.23,0.028,0.026],["Drew Anderson",934,19.1,104.9,102.7,2.76,0.035,0.024],["Eduardo Rodriguez",1502,46.9,104.9,100.8,2.37,-0.01,-0.035],["Drew Pomeranz",137,4.6,104.9,101.1,2.41,-0.037,-0.071],["Brady Singer",1360,43.9,104.7,101.7,2.58,-0.02,0.003],["Connor Seabold",234,11.7,104.7,105.1,3.42,0.022,-0.082],["Cole Winn",402,8.0,104.7,103.9,3.1,0.075,0.014],["Cooper Criswell",371,10.0,104.6,102.3,2.74,0.032,0.0],["Nick Martinez",1608,51.9,104.6,103.6,3.02,0.051,-0.04],["Aaron Civale",1148,33.8,104.6,105.7,3.62,-0.002,-0.057],["Julian Garcia",285,8.9,104.6,108.3,4.44,-0.058,-0.016],["Jose Franco",158,15.8,104.6,103.8,3.11,-0.136,-0.064],["Jordan Hicks",382,7.3,104.5,105.8,3.64,-0.009,0.054],["Chris Paddack",569,40.6,104.5,108.0,4.35,-0.004,-0.036],["Valente Bellozo",101,50.5,104.5,105.6,3.62,-0.123,0.041],["Gordon Graceffo",669,11.0,104.4,103.6,3.08,-0.006,-0.054],["Eli Morgan",169,10.6,104.4,104.6,3.37,0.05,-0.049],["Bryce Miller",960,43.6,104.4,106.7,3.99,0.034,-0.026],["Ranger Suarez",1421,50.8,104.3,101.4,2.61,0.013,-0.005],["Samy Natera Jr.",149,5.7,104.3,102.4,2.82,-0.011,0.202],["Trevor Megill",242,3.9,104.3,101.5,2.62,0.054,0.121],["Robert Suarez",191,5.8,104.3,102.3,2.81,0.075,0.036],["Justin Topa",182,7.3,104.3,104.0,3.23,-0.099,-0.038],["Kenley Jansen",152,3.5,104.3,105.9,3.77,0.021,0.088],["José Suarez",567,12.6,104.2,101.7,2.69,0.017,0.033],["George Kirby",1421,47.4,104.2,101.9,2.73,0.018,-0.011],["Bryan Abreu",453,7.0,104.2,107.0,4.13,-0.025,0.086],["Joe Mantiply",147,5.9,104.2,100.7,2.48,0.05,-0.035],["Brent Headrick",540,6.8,104.1,101.3,2.63,0.04,0.068],["Danny Coulombe",202,7.0,104.1,104.4,3.39,-0.017,-0.071],["Jhoan Duran",464,7.7,104.0,104.1,3.31,-0.002,0.041],["Sam Hentges",324,7.4,104.0,101.1,2.6,-0.072,0.041],["Max Kranick",166,9.8,104.0,107.3,4.28,-0.055,-0.097],["JT Brubaker",496,12.4,104.0,102.2,2.84,-0.002,-0.073],["Tyler Samaniego",143,7.2,104.0,104.7,3.5,-0.021,0.015],["MacKenzie Gore",1405,41.3,103.9,101.6,2.72,0.017,0.005],["David Sandlin",341,42.6,103.9,103.9,3.29,0.035,0.002],["Kumar Rocker",1284,42.8,103.9,104.0,3.33,0.014,0.024],["Sonny Gray",1374,47.4,103.9,101.1,2.64,0.016,-0.012],["Bryce Elder",1142,43.9,103.8,98.9,2.18,-0.03,-0.025],["Andrew Morris",620,9.8,103.8,103.4,3.2,-0.003,0.017],["Davis Martin",1413,48.7,103.8,100.5,2.52,0.032,-0.002],["Will Klein",360,10.0,103.7,108.8,4.95,-0.057,-0.018],["Kevin Kelly",426,6.6,103.6,104.9,3.67,0.07,0.04],["Gus Varland",184,5.4,103.6,101.5,2.78,0.021,-0.021],["Andrew Abbott",1468,45.9,103.6,101.0,2.66,-0.011,-0.029],["Dean Kremer",799,47.0,103.6,104.4,3.52,-0.039,0.002],["David Bednar",528,8.2,103.6,100.7,2.61,0.071,-0.001],["Ben Brown",438,21.9,103.6,100.5,2.56,-0.002,0.034],["Brandon Woodruff",283,31.4,103.5,100.3,2.53,0.054,0.01],["AJ Blubaugh",709,11.1,103.5,102.5,3.03,-0.025,0.027],["Paul Sewald",321,5.3,103.5,100.6,2.6,0.07,-0.021],["A.J. Minter",304,6.5,103.5,101.6,2.82,0.026,0.017],["Tyler Alexander",680,9.1,103.5,100.5,2.58,-0.022,-0.036],["Drew Rom",107,6.3,103.4,103.0,3.2,-0.134,-0.048],["Bryan Woo",1212,40.4,103.4,100.9,2.68,0.048,0.004],["Shawn Armstrong",382,9.6,103.4,99.3,2.34,-0.073,0.01],["Mike Burrows",797,44.3,103.4,100.8,2.67,0.003,-0.041],["Jose Cabrera",263,32.9,103.4,106.2,4.16,-0.051,-0.047],["JR Ritchie",681,40.1,103.4,101.5,2.83,-0.05,-0.018],["Freddy Peralta",1375,43.0,103.4,105.1,3.81,-0.004,-0.009],["Tyler Glasnow",597,45.9,103.3,103.0,3.21,-0.02,0.094],["Jameson Taillon",816,45.3,103.3,100.7,2.66,-0.017,0.009],["Raisel Iglesias",397,6.7,103.3,109.6,5.45,0.074,0.003],["Zac Gallen",898,40.8,103.2,102.4,3.1,0.013,-0.077],["Cody Bradford",344,34.4,103.1,102.7,3.22,0.005,-0.081],["Cam Schlittler",1415,42.9,103.0,100.7,2.71,0.07,0.067],["Braxton Ashcraft",1262,45.1,103.0,102.3,3.11,0.075,0.008],["José Fermin",388,7.3,103.0,101.1,2.84,-0.026,0.018],["Peter Strzelecki",143,17.9,102.9,105.8,4.15,-0.074,-0.074],["Tanner Scott",350,5.1,102.9,99.9,2.56,0.051,0.031],["Hayden Juenger",155,10.3,102.9,102.2,3.1,0.027,-0.086],["Luis Severino",566,47.2,102.9,104.8,3.86,0.002,-0.006],["Peyton Pallette",180,11.2,102.8,101.1,2.87,-0.106,0.001],["Mitch Spence",122,40.7,102.7,105.2,4.01,-0.043,-0.082],["Kendry Rojas",260,21.7,102.7,101.9,3.1,-0.1,0.045],["Kody Funderburk",430,7.7,102.7,101.3,2.94,-0.02,0.029],["Jared Jones",716,34.1,102.6,102.6,3.3,0.05,0.061],["Sammy Peralta",236,14.8,102.6,105.9,4.33,-0.026,-0.087],["Shota Imanaga",1303,40.7,102.6,101.5,3.01,0.042,0.015],["Randy Vásquez",1194,37.3,102.6,99.7,2.6,0.001,-0.049],["Christian Scott",949,41.3,102.5,100.0,2.68,0.0,0.044],["Kyle Leahy",1480,49.3,102.5,101.9,3.13,-0.038,-0.035],["Jefry Yan",117,6.5,102.5,103.2,3.47,0.095,0.08],["Taylor Clarke",520,7.3,102.5,104.5,3.89,-0.021,-0.041],["Jackson Jobe",457,50.8,102.5,101.8,3.11,0.02,-0.012],["Tyler Davis",180,6.0,102.4,106.7,4.67,0.04,-0.074],["Ryan Fernandez",184,10.8,102.4,105.1,4.12,0.025,0.031],["Nathan Eovaldi",1274,47.2,102.4,100.2,2.74,0.062,0.028],["Justin Bruihl",627,8.8,102.4,102.5,3.34,0.015,-0.05],["Osvaldo Bido",137,12.5,102.3,100.1,2.75,-0.02,-0.051],["Jack Perkins",1173,31.7,102.3,99.5,2.62,0.036,0.021],["Tomoyuki Sugano",1484,51.2,102.3,99.1,2.54,-0.049,-0.047],["Trevor Richards",535,10.1,102.3,104.4,3.92,-0.006,-0.005],["Kyle Harrison",851,30.4,102.2,102.8,3.48,-0.004,0.019],["Luinder Avila",724,34.5,102.2,104.6,4.03,-0.024,-0.021],["Sean Manaea",1098,33.3,102.1,101.5,3.14,0.033,-0.016],["Colin Rea",1141,33.6,102.1,98.2,2.38,0.001,-0.044],["Andre Pallante",1397,48.2,102.1,101.8,3.24,-0.055,-0.044],["Albert Suárez",327,11.7,102.0,107.8,5.24,0.022,0.031],["Rhett Lowder",1274,43.9,102.0,103.3,3.67,-0.032,-0.052],["Trevor Rogers",1356,45.2,102.0,99.0,2.57,0.038,-0.025],["Ryan Zeferjahn",555,8.7,101.9,105.6,4.44,-0.027,0.089],["Nick Mears",188,9.0,101.9,98.3,2.44,-0.001,-0.046],["Tyler Schweitzer",282,15.7,101.9,101.0,3.07,-0.006,-0.074],["Caleb Thielbar",445,7.7,101.9,101.7,3.27,0.078,-0.003],["Camilo Doval",397,6.2,101.8,101.1,3.1,-0.02,0.096],["Max Meyer",930,46.5,101.8,102.6,3.53,0.002,0.003],["Eric Lauer",1040,47.3,101.8,100.5,2.97,0.027,-0.072],["Spencer Strider",301,37.6,101.7,99.6,2.75,-0.014,0.027],["Chase Petty",254,15.9,101.7,98.6,2.55,-0.029,-0.032],["Colton Gordon",114,22.8,101.7,106.6,4.93,0.03,-0.091],["Reiver Sanmartin",150,6.8,101.7,99.2,2.69,0.015,0.018],["Hunter Gaddis",450,6.8,101.7,102.4,3.51,-0.0,0.015],["Gavin Williams",1506,47.1,101.6,102.9,3.68,0.037,0.055],["Jeffrey Springs",1226,42.3,101.6,102.9,3.68,-0.013,-0.027],["Brenan Hanifee",127,5.8,101.6,97.9,2.42,-0.058,-0.068],["Nick Lodolo",982,46.8,101.6,98.2,2.48,-0.023,-0.02],["Calvin Faucher",632,9.4,101.6,101.9,3.4,0.023,0.028],["Enyel De Los Santos",422,6.4,101.6,99.2,2.69,-0.002,0.007],["Chris Roycroft",338,12.5,101.6,101.3,3.22,-0.034,-0.008],["Yoendrys Gómez",532,8.3,101.5,102.8,3.66,-0.024,0.051],["Evan Phillips",204,6.8,101.5,101.5,3.29,0.095,0.003],["Ryan Rolison",470,8.1,101.5,100.1,2.92,0.001,-0.029],["Codi Heuer",104,13.0,101.5,100.5,3.05,-0.061,-0.011],["Grant Anderson",375,7.7,101.4,107.6,5.45,-0.031,-0.004],["Mitch Farris",480,14.5,101.4,99.6,2.83,-0.001,0.065],["Michael Fulmer",135,9.0,101.4,104.4,4.22,0.026,0.129],["Logan Allen",196,28.0,101.4,100.4,3.04,-0.021,0.002],["Emerson Hancock",1046,41.8,101.4,103.6,3.96,-0.015,0.016],["Brady Basso",344,13.2,101.3,98.7,2.66,0.039,-0.035],["Richard Lovelady",281,7.4,101.3,99.4,2.82,0.004,-0.062],["Cal Quantrill",914,29.5,101.3,103.7,4.04,0.008,-0.043],["Grant Taylor",637,10.8,101.2,100.8,3.19,0.041,0.053],["Chase Shugart",487,10.6,101.2,103.2,3.91,-0.006,0.012],["Keaton Winn",292,6.6,101.2,98.5,2.64,-0.045,-0.014],["Jacob Webb",525,7.7,101.1,99.2,2.81,0.01,0.057],["Robby Ahlstrom",314,7.7,101.1,105.6,4.77,-0.05,0.017],["Miles Mikolas",1142,45.7,101.1,103.0,3.87,-0.021,-0.106],["Tyler Mahle",1147,42.5,101.1,100.0,3.03,-0.007,-0.033],["Tyler Holton",541,8.2,101.0,100.7,3.21,-0.024,0.013],["Zack Littell",1157,44.5,101.0,100.0,3.03,-0.012,-0.101],["Mason Black",352,20.7,101.0,101.1,3.34,-0.078,-0.063],["Kodai Senga",504,16.3,101.0,98.0,2.55,-0.027,0.007],["Dylan Lee",463,6.6,100.9,100.0,3.06,0.013,0.027],["Mason Barnett",455,22.8,100.9,102.9,3.89,-0.029,-0.052],["Brandon Young",1200,42.9,100.8,100.7,3.28,0.021,-0.001],["Matt Gage",254,7.5,100.8,107.7,5.77,0.011,-0.048],["Shane Smith",122,40.7,100.8,99.7,3.02,0.002,-0.014],["Daniel Duarte",264,11.0,100.7,102.3,3.78,0.109,-0.025],["Payton Tolle",1162,44.7,100.7,97.8,2.59,0.101,0.051],["Emmet Sheehan",1015,44.1,100.7,99.4,2.96,0.035,0.035],["Kade Anderson",277,39.6,100.6,100.1,3.15,0.039,0.031],["Ty Madden",429,21.4,100.6,102.9,3.98,0.019,-0.0],["Lucas Giolito",273,39.0,100.5,99.7,3.08,-0.11,0.045],["Paul Skenes",1430,44.7,100.5,97.7,2.6,0.002,0.006],["Shane Baz",1502,48.5,100.5,98.6,2.82,-0.028,-0.041],["Foster Griffin",1691,54.5,100.4,100.0,3.19,0.02,-0.024],["Ryan Johnson",913,41.5,100.4,100.2,3.26,-0.024,-0.015],["Andrés Muñoz",375,6.4,100.3,99.0,2.95,0.016,0.161],["Brandon Eisert",385,9.6,100.3,99.1,2.98,0.016,0.082],["Cade Povich",288,36.0,100.3,97.6,2.61,-0.012,-0.054],["Slade Cecconi",1060,37.9,100.3,101.6,3.67,-0.051,-0.005],["Peter Lambert",1348,46.5,100.2,102.1,3.85,-0.018,-0.024],["Shane Bieber",501,45.5,100.2,96.5,2.4,-0.011,-0.041],["Daniel Palencia",140,4.8,100.2,100.3,3.35,-0.024,0.006],["Bryan Hudson",338,5.2,100.2,103.9,4.49,-0.006,-0.044],["Tyler Zuber",374,8.5,100.1,103.7,4.44,0.011,-0.013],["Blade Tidwell",517,30.4,100.1,102.5,4.03,-0.085,-0.015],["Tanner Bibee",1646,49.9,100.1,101.9,3.85,-0.031,-0.008],["Walker Buehler",1659,51.8,100.1,99.6,3.18,-0.043,-0.04],["Tristan Beck",151,10.8,100.1,101.6,3.76,-0.005,-0.088],["Luis Castillo",1086,37.4,100.1,101.1,3.6,0.002,-0.002],["Jacob Waguespack",333,9.5,100.1,100.4,3.4,-0.063,0.008],["Cesar Perdomo",163,32.6,100.0,102.9,4.19,-0.032,-0.07],["Geoff Hartlieb",237,13.2,100.0,98.9,3.01,0.042,0.04],["Jeff Hoffman",520,7.3,100.0,97.4,2.64,0.076,0.071],["Jack Leiter",800,53.3,99.9,98.8,3.01,0.016,0.004],["David Morgan",270,9.0,99.9,102.4,4.08,0.031,0.111],["Bryan Baker",392,6.1,99.9,101.7,3.83,0.062,-0.007],["Jeremiah Estrada",184,5.6,99.9,101.0,3.65,-0.042,0.071],["Dylan Cease",1512,52.1,99.9,101.0,3.63,-0.016,0.092],["Luis Gastelum",328,9.6,99.8,100.3,3.45,-0.002,0.05],["Didier Fuentes",372,6.8,99.8,99.1,3.12,0.043,0.051],["Ben Peoples",116,7.2,99.8,99.9,3.33,0.079,-0.048],["Robbie Ray",1396,45.0,99.7,99.4,3.21,-0.039,-0.014],["Tim Herrin",501,7.7,99.7,102.9,4.33,0.026,0.023],["José Soriano",1624,50.8,99.7,98.6,3.02,0.032,0.031],["Luis Perales",132,22.0,99.6,98.6,3.03,-0.034,0.065],["Pete Fairbanks",349,7.8,99.6,102.9,4.32,0.031,0.077],["Max Scherzer",851,47.3,99.6,99.9,3.38,0.047,-0.042],["Hunter Dobbins",565,51.4,99.6,104.3,4.91,-0.041,-0.012],["Kyle Freeland",1255,48.3,99.5,98.6,3.05,0.016,-0.03],["Caleb Kilian",358,7.5,99.5,97.7,2.84,0.022,0.062],["Michael Petersen",422,6.5,99.5,109.6,7.45,-0.019,-0.006],["Dietrich Enns",125,9.6,99.5,97.7,2.85,-0.088,-0.027],["Spencer Miles",745,15.2,99.4,99.1,3.23,-0.02,-0.029],["Troy Melton",1011,50.5,99.4,97.8,2.89,0.034,0.003],["Ryan Thompson",209,5.4,99.4,99.1,3.22,0.025,-0.064],["Brandyn Garcia",296,5.3,99.4,98.8,3.15,0.008,0.083],["Aaron Bummer",165,8.2,99.4,98.8,3.16,-0.056,-0.042],["Griffin Canning",842,28.1,99.4,99.0,3.21,-0.029,-0.013],["Andrew Alvarez",951,38.0,99.3,102.5,4.29,0.001,-0.01],["Kris Bubic",460,32.9,99.3,96.4,2.56,-0.031,-0.008],["Grayson Rodriguez",796,39.8,99.3,96.8,2.66,-0.03,-0.002],["Sean Burke",1592,49.8,99.3,98.5,3.09,0.016,0.003],["Anthony Molina",238,26.4,99.2,101.8,4.09,0.044,-0.05],["John King",429,8.6,99.2,99.1,3.29,0.063,-0.032],["Logan Henderson",698,38.8,99.2,96.2,2.56,-0.006,0.011],["Gabriel Hughes",602,43.0,99.2,102.4,4.33,-0.048,-0.03],["Dennis Santana",446,8.0,99.1,97.5,2.88,0.069,-0.014],["Jesús Luzardo",1418,48.9,99.1,101.2,3.93,0.006,0.031],["Kyle Hurt",279,6.3,99.1,95.5,2.42,0.006,0.053],["Alex Hoppe",282,7.0,99.1,97.2,2.82,-0.081,0.034],["Alex Lange",637,11.0,99.1,97.5,2.89,-0.034,0.015],["Trent Harris",198,9.0,99.0,100.3,3.67,0.047,-0.013],["Huascar Brazobán",405,6.9,99.0,98.5,3.18,0.006,0.051],["Yuki Matsui",486,9.0,98.9,97.1,2.82,0.001,0.05],["Michael Wacha",1789,55.9,98.9,100.2,3.7,0.002,-0.021],["Erik Miller",435,7.6,98.9,100.6,3.82,-0.007,0.143],["Brayan Bello",1010,38.8,98.9,99.2,3.41,-0.0,-0.003],["Angel Chivilli",121,8.1,98.9,96.4,2.66,0.026,0.033],["Nolan Hoffman",110,7.3,98.8,97.9,3.05,-0.113,-0.039],["Alec Gamboa",198,9.9,98.8,103.9,5.04,-0.096,-0.13],["Hoby Milner",334,8.0,98.8,96.9,2.81,-0.046,-0.056],["Cade Cavalli",1483,46.3,98.8,99.4,3.47,0.001,-0.002],["Anthony Kay",1596,48.4,98.7,103.2,4.8,0.029,-0.01],["Noah Cameron",1771,57.1,98.7,101.7,4.24,-0.023,0.002],["Carmen Mlodzinski",1043,28.2,98.7,100.4,3.81,-0.014,-0.055],["Joel Kuhnel",332,7.4,98.7,104.4,5.31,-0.004,0.044],["Mason Englert",442,29.5,98.7,96.6,2.76,0.054,-0.002],["Tarik Skubal",1271,48.9,98.6,102.4,4.54,0.066,0.071],["Spencer Arrighetti",996,41.5,98.6,99.3,3.49,-0.043,-0.0],["Ron Marinaccio",499,12.2,98.6,99.2,3.5,-0.047,0.005],["Edgardo Henriquez",477,8.1,98.6,98.6,3.32,0.02,0.065],["JoJo Romero",394,7.3,98.6,98.4,3.27,-0.006,-0.031],["Eury Pérez",1389,46.3,98.5,100.2,3.81,0.012,0.041],["Nate Pearson",320,7.6,98.5,97.9,3.12,0.007,-0.019],["Bryse Wilson",314,19.6,98.5,97.0,2.88,0.048,-0.045],["Logan Webb",1230,45.6,98.5,100.4,3.88,0.018,-0.022],["Carlos Vargas",124,7.8,98.5,96.1,2.7,0.054,-0.021],["Rico Garcia",443,6.2,98.5,98.3,3.26,-0.031,0.032],["Jason Adam",301,7.9,98.5,99.7,3.68,-0.014,-0.092],["Enmanuel De Jesus",314,11.2,98.4,101.1,4.12,-0.019,0.022],["Orion Kerkering",515,8.3,98.4,105.5,5.96,-0.009,0.032],["Steven Matz",720,20.0,98.3,98.2,3.26,0.013,-0.054],["Lazaro Estrada",106,13.2,98.3,99.6,3.68,-0.04,-0.084],["Will Warren",1327,41.5,98.3,98.1,3.24,-0.001,-0.008],["Franco Aleman",158,7.5,98.3,101.8,4.45,-0.049,0.064],["Braydon Fisher",601,8.0,98.2,97.6,3.13,0.007,-0.007],["CJ Van Eyk",135,27.0,98.2,99.8,3.77,0.013,-0.081],["Riley O'Brien",440,6.8,98.2,103.3,5.03,0.008,0.082],["Paxton Schultz",300,11.5,98.2,98.2,3.31,-0.024,-0.046],["Joe Ryan",1267,46.9,98.2,97.0,2.97,0.009,-0.007],["Jack Flaherty",861,43.0,98.2,97.1,2.99,-0.054,-0.004],["Justin Wrobleski",1058,37.8,98.2,99.1,3.56,0.035,-0.047],["Cole Wilcox",253,11.0,98.2,96.1,2.74,-0.013,0.013],["Zebby Matthews",1107,48.1,98.2,98.7,3.44,-0.045,-0.03],["Trey Gibson",368,40.9,98.1,99.9,3.85,-0.029,-0.044],["Victor Mederos",256,8.5,98.1,98.5,3.42,0.074,0.077],["Yunior Tur",141,17.6,98.1,96.3,2.83,0.0,-0.013],["Shane McClanahan",1057,44.0,98.0,98.2,3.35,0.011,-0.013],["Jacob Lopez",1257,46.6,98.0,100.4,4.07,-0.024,-0.004],["Bailey Ober",1141,45.6,97.9,92.2,1.99,0.008,-0.053],["Hagen Smith",227,12.6,97.9,94.4,2.43,-0.021,0.118],["Travis Adams",486,12.5,97.9,100.2,4.0,0.008,0.034],["Daniel Lynch IV",604,10.8,97.9,99.3,3.71,-0.015,-0.036],["Mike Paredes",256,28.4,97.9,101.1,4.35,0.025,-0.046],["Gage Jump",925,46.2,97.8,97.0,3.08,-0.028,-0.01],["Chris Bassitt",955,47.8,97.8,101.0,4.34,-0.033,0.002],["Adrian Morejon",567,7.9,97.8,99.7,3.88,0.106,0.145],["Drew Sommers",326,8.4,97.8,94.1,2.38,0.061,0.081],["Kyle Backhus",147,7.0,97.7,99.6,3.87,-0.025,-0.016],["Tanner Gordon",859,35.8,97.7,96.5,2.96,0.008,-0.035],["Ryan Weiss",251,27.9,97.7,95.3,2.68,0.005,0.009],["Dustin May",1409,47.0,97.7,100.1,4.06,0.014,0.003],["Ronel Blanco",286,35.8,97.6,97.1,3.15,-0.04,0.011],["Bubba Chandler",1196,38.6,97.6,101.2,4.48,-0.025,-0.023],["Ryne Stanek",520,7.5,97.5,100.4,4.21,-0.029,0.006],["Mark Manfredi",127,9.1,97.5,97.8,3.39,-0.138,-0.068],["Tyler Phillips",1172,31.7,97.5,100.5,4.26,0.019,-0.02],["Cristopher Sánchez",1393,42.2,97.5,94.0,2.44,0.053,0.064],["Jonathan Hernández",186,11.6,97.5,96.2,2.96,-0.003,-0.054],["Andrew Painter",1204,48.2,97.5,101.1,4.51,0.014,0.005],["Brock Burke",464,6.2,97.4,94.8,2.62,-0.033,0.001],["Austin Warren",444,10.8,97.4,98.3,3.55,-0.04,0.013],["Brent Suter",823,15.2,97.4,96.9,3.16,-0.009,-0.028],["Adrian Houser",855,32.9,97.4,97.2,3.26,-0.042,-0.03],["Tatsuya Imai",529,23.0,97.4,96.9,3.16,-0.035,0.069],["Craig Yoho",259,7.6,97.3,95.1,2.73,-0.022,0.037],["Reid Detmers",1467,45.8,97.3,98.4,3.63,0.03,0.028],["Carlos Rodón",658,41.1,97.3,101.1,4.57,-0.0,0.033],["Framber Valdez",1324,42.7,97.3,100.4,4.34,0.036,-0.013],["Trevor McDonald",447,31.9,97.2,97.6,3.42,0.016,0.01],["Ryan Gusto",861,37.4,97.2,99.1,3.89,0.013,-0.048],["Sam Bachman",336,7.8,97.2,99.4,3.98,-0.047,0.041],["George Soriano",647,9.2,97.2,95.7,2.9,-0.005,-0.016],["Alex Vesia",483,7.1,97.2,99.9,4.18,0.008,0.121],["Trey Yesavage",676,33.8,97.2,96.2,3.03,-0.016,0.0],["Zach McCambley",117,10.6,97.1,95.2,2.79,0.042,0.032],["Evan Sisk",412,10.0,97.0,100.5,4.45,-0.046,0.043],["Jimmy Herget",562,11.0,97.0,102.3,5.17,0.025,-0.002],["Tyler Wells",538,9.4,96.9,93.7,2.48,0.058,0.041],["Brandon Sproat",910,41.4,96.9,95.7,2.98,-0.03,0.042],["Tayler Saucedo",176,6.5,96.9,96.1,3.09,0.032,0.13],["PJ Poulin",309,8.8,96.9,96.6,3.23,-0.083,-0.077],["AJ Smith-Shawver",257,28.6,96.8,96.6,3.25,-0.0,-0.031],["Jack Kochanowicz",570,43.8,96.8,95.3,2.9,0.001,0.029],["Seranthony Domínguez",522,7.9,96.7,95.8,3.05,-0.043,0.051],["Matthew Liberatore",1563,50.4,96.7,97.5,3.56,-0.032,-0.021],["John Schreiber",573,9.1,96.6,99.0,4.05,0.0,-0.021],["Nick Pivetta",243,30.4,96.6,99.1,4.1,0.086,0.002],["Steven Okert",325,5.1,96.6,93.4,2.49,0.02,-0.023],["Ryan Yarbrough",483,13.1,96.6,102.5,5.44,-0.011,0.009],["Ryan Feltner",1159,44.6,96.6,93.9,2.59,-0.062,-0.023],["Ryan Weathers",1230,49.2,96.6,98.4,3.86,-0.027,0.013],["Victor Vodnik",481,9.1,96.6,98.8,4.02,-0.041,0.009],["Dax Fulton",270,16.9,96.6,96.2,3.21,-0.043,0.006],["Keegan Thompson",105,21.0,96.5,94.5,2.75,-0.081,0.013],["Roki Sasaki",1079,41.5,96.5,91.3,2.07,0.016,-0.002],["Brett Kerry",101,33.7,96.5,95.8,3.1,0.073,0.043],["Brendan Beck",122,30.5,96.5,102.3,5.41,-0.058,0.057],["Stephen Kolek",509,50.9,96.5,96.1,3.2,-0.031,-0.046],["Brad Keller",281,8.8,96.5,94.5,2.79,0.009,-0.023],["Luis Medina",671,11.2,96.5,96.2,3.23,-0.029,0.116],["Janson Junk",1085,41.7,96.5,98.8,4.03,-0.012,-0.129],["Khristian Curtis",176,29.3,96.4,97.0,3.49,-0.048,-0.009],["Tejay Antone",427,7.5,96.4,100.4,4.67,0.01,-0.002],["Jake Irvin",1069,48.6,96.3,94.0,2.68,-0.051,-0.006],["DL Hall",532,12.1,96.3,96.4,3.33,-0.051,0.036],["Burch Smith",161,12.4,96.3,97.9,3.79,-0.046,-0.026],["Hunter Brown",952,47.6,96.3,97.9,3.8,-0.031,0.049],["Matt Festa",440,6.7,96.3,94.5,2.83,0.022,0.028],["Peyton Gray",407,8.3,96.3,93.2,2.51,0.095,-0.023],["Connor Phillips",205,7.6,96.2,98.6,4.06,-0.143,-0.062],["Gavin Hollowell",115,8.2,96.2,98.0,3.86,-0.014,0.049],["Sandy Alcantara",1854,51.5,96.1,92.6,2.42,0.016,-0.039],["Tyron Guerrero",104,3.2,96.1,92.4,2.35,0.056,-0.05],["Shane Drohan",1075,32.6,96.1,93.9,2.72,0.023,0.01],["Carson Seymour",235,9.4,96.0,93.9,2.72,-0.005,0.008],["Michael Lorenzen",1404,43.9,96.0,95.6,3.19,-0.048,-0.039],["Reynaldo López",573,22.0,96.0,97.8,3.89,-0.036,-0.011],["Zak Kent",146,13.3,95.9,94.2,2.83,0.06,-0.015],["Robert Garcia",146,7.3,95.9,91.9,2.31,-0.121,-0.03],["Luis Morales",168,33.6,95.9,96.8,3.56,-0.061,-0.077],["Aroldis Chapman",379,7.3,95.9,94.3,2.85,0.015,0.125],["Noah Schultz",668,35.2,95.8,98.5,4.16,0.006,0.002],["Zack Kelly",148,8.7,95.7,96.4,3.5,0.047,-0.017],["Kai-Wei Teng",608,20.3,95.7,94.7,3.03,-0.014,0.005],["Randy Dobnak",660,44.0,95.6,95.5,3.27,0.01,-0.057],["Beck Way",211,11.1,95.6,96.5,3.58,0.021,0.052],["Ian Seymour",1270,27.6,95.6,98.2,4.15,0.047,0.037],["Wilber Dotel",330,15.0,95.6,92.9,2.6,-0.022,-0.01],["Elvis Alvarado",411,7.6,95.6,95.6,3.3,0.012,0.079],["Aaron Nola",1728,52.4,95.6,94.8,3.07,0.003,-0.016],["Nick Frasso",158,7.9,95.6,102.9,6.16,0.025,0.034],["Matt Waldron",377,23.6,95.5,97.2,3.81,0.021,-0.026],["Bradgley Rodriguez",539,7.9,95.5,94.3,2.96,0.061,0.045],["Jordan Romano",230,6.2,95.5,99.2,4.55,-0.012,0.121],["Jason Foley",222,9.2,95.5,95.5,3.29,-0.041,-0.043],["Josh Walker",269,9.0,95.5,95.2,3.23,-0.046,-0.06],["Brooks Raley",408,6.7,95.5,100.6,5.12,-0.002,-0.04],["Chris Murphy",312,9.5,95.5,98.9,4.46,-0.047,0.032],["Cade Winquest",127,11.5,95.4,98.7,4.38,-0.129,-0.01],["José A. Ferrer",394,5.5,95.4,96.0,3.47,0.01,0.029],["JP Sears",272,34.0,95.3,98.0,4.17,-0.04,-0.029],["Graham Ashcraft",187,5.3,95.3,95.4,3.33,0.032,0.012],["Greg Weissert",552,8.8,95.3,102.1,5.9,0.026,0.01],["Scott Barlow",288,8.0,95.2,99.8,4.89,0.042,0.016],["Keider Montero",1292,40.4,95.2,94.8,3.19,-0.03,-0.048],["Philip Abner",143,11.0,95.2,98.4,4.37,-0.036,-0.108],["Jaden Hill",345,7.7,95.2,93.6,2.86,0.017,0.025],["Gavin Collyer",252,10.5,95.2,95.7,3.45,-0.021,0.02],["George Klassen",241,40.2,95.2,92.4,2.57,-0.102,0.019],["Jedixson Paez",121,30.2,95.1,93.5,2.85,0.032,0.009],["Walbert Ureña",1258,43.4,95.1,96.4,3.68,0.01,0.04],["Brad Lord",733,18.3,95.0,94.9,3.26,-0.01,-0.069],["Jovani Morán",500,10.0,95.0,94.2,3.07,0.001,0.074],["Josh Ekness",251,8.4,95.0,96.4,3.74,-0.045,-0.005],["Mark Leiter Jr.",274,7.6,95.0,95.8,3.56,0.047,0.022],["Taj Bradley",1468,47.4,94.9,93.1,2.79,-0.029,0.042],["Kade Morris",186,31.0,94.9,97.3,4.07,0.026,-0.066],["Seth Johnson",294,10.5,94.9,94.7,3.25,-0.026,0.039],["Patrick Sandoval",643,42.9,94.9,93.4,2.88,-0.013,-0.005],["Brandon Williamson",492,41.0,94.9,97.5,4.14,-0.045,0.014],["Jakob Junis",422,8.0,94.8,95.7,3.58,0.002,-0.057],["Riley Cornelio",274,15.2,94.8,93.2,2.87,-0.038,0.021],["Brant Hurter",226,8.1,94.7,95.8,3.63,-0.005,-0.031],["Chris Sale",1094,40.5,94.7,93.9,3.08,0.09,0.024],["Hunter Barco",182,26.0,94.7,92.5,2.72,-0.107,-0.072],["José Urquidy",323,24.8,94.6,99.4,5.0,0.037,-0.008],["Nolan McLean",1580,51.0,94.6,96.1,3.79,-0.018,0.015],["Isaac Mattson",238,6.8,94.6,92.3,2.68,-0.027,0.009],["Wandy Peralta",561,8.6,94.6,101.0,5.78,-0.004,-0.04],["Dylan Smith",281,7.0,94.5,95.5,3.6,-0.006,-0.006],["Cole Ragans",302,37.8,94.5,95.5,3.62,-0.025,0.057],["Matt Strahm",343,8.4,94.5,93.0,2.88,0.025,-0.029],["Steven Cruz",334,6.2,94.5,92.3,2.71,-0.032,0.041],["Ryan Borucki",168,8.0,94.5,91.8,2.59,0.015,-0.038],["Robert Stock",323,40.4,94.4,93.5,3.05,0.007,0.064],["Beau Brieske",195,10.8,94.4,94.3,3.27,0.006,-0.037],["Tim Hill",170,3.5,94.4,97.0,4.15,-0.051,-0.021],["Keegan Akin",175,7.3,94.4,93.6,3.07,-0.022,-0.059],["Robert Gasser",988,47.0,94.4,92.7,2.85,-0.021,-0.028],["Michael King",1617,50.5,94.3,97.2,4.24,0.006,-0.01],["Gregory Soto",531,7.8,94.3,92.8,2.88,0.026,0.018],["Quinn Mathews",484,53.8,94.3,97.5,4.39,-0.067,0.001],["Joe Boyle",199,49.8,94.2,92.3,2.79,0.004,-0.035],["Luis Gil",203,22.6,94.2,99.3,5.18,-0.112,-0.057],["Matthew Boyd",1005,45.7,94.1,98.8,4.98,0.025,-0.036],["Jonah Tong",243,34.7,94.1,95.2,3.64,-0.008,0.049],["Garrett Cleavinger",321,6.3,94.0,96.9,4.26,0.024,0.029],["Fernando Cruz",367,6.1,93.9,97.1,4.37,-0.124,0.046],["Casey Mize",1062,40.8,93.8,95.9,3.96,-0.023,-0.013],["Andrew Sears",170,28.3,93.8,95.6,3.89,-0.011,0.034],["Gerardo Carrillo",175,13.5,93.8,92.4,2.92,-0.059,0.077],["Germán Márquez",429,33.0,93.8,95.1,3.71,-0.054,-0.06],["Justin Martinez",116,7.7,93.7,93.5,3.23,-0.13,0.206],["Cam Sanders",218,8.1,93.7,93.3,3.17,0.027,0.094],["Erick Fedde",1325,40.2,93.7,98.3,4.95,-0.076,-0.035],["Ryan Walker",192,5.8,93.5,92.0,2.86,-0.053,-0.08],["Tobias Myers",372,11.6,93.5,89.8,2.36,-0.026,-0.046],["Jackson Kent",389,48.6,93.5,97.4,4.68,0.014,-0.017],["Luke Murphy",166,7.9,93.4,93.2,3.24,-0.016,-0.067],["Alimber Santa",115,11.5,93.4,96.3,4.28,-0.038,-0.098],["Kyle Hart",574,12.5,93.3,95.2,3.92,-0.063,-0.052],["Cade Gibson",485,10.3,93.2,98.5,5.25,-0.004,-0.044],["Kyle Finnegan",479,7.6,93.2,97.7,4.94,-0.036,0.026],["Carson Whisenhunt",306,38.2,93.2,95.9,4.23,-0.019,0.001],["Zac Thornton",657,43.8,93.1,98.1,5.11,0.028,-0.05],["Martín Pérez",1186,39.5,93.1,95.7,4.18,-0.031,-0.009],["Justin Lawrence",269,7.3,93.1,96.1,4.32,0.02,0.062],["Sam Moll",484,7.4,92.9,96.0,4.36,-0.034,-0.012],["Yohan Ramírez",590,9.2,92.9,97.8,5.1,0.014,0.057],["Blas Castaño",231,15.4,92.9,100.4,6.34,0.023,0.016],["Aaron Ashby",759,10.4,92.9,95.3,4.12,-0.009,0.129],["Nick Davila",144,6.0,92.8,92.2,3.12,-0.041,-0.029],["Hunter Greene",209,41.8,92.7,94.4,3.85,0.041,0.063],["Clayton Beeter",248,5.0,92.7,93.5,3.56,-0.037,0.045],["Mason Miller",419,6.3,92.6,91.7,3.04,0.057,0.17],["Antwone Kelly",127,15.9,92.6,95.8,4.39,-0.006,-0.078],["Cionel Pérez",287,7.2,92.6,92.2,3.17,0.018,0.032],["Sean Sullivan",204,40.8,92.5,94.0,3.77,-0.037,-0.085],["Chad Patrick",901,15.8,92.5,96.4,4.69,0.013,0.016],["Yoshinobu Yamamoto",1658,59.2,92.5,91.8,3.09,0.027,0.008],["Drey Jameson",160,13.3,92.5,95.2,4.24,-0.095,-0.123],["Landen Roupp",1482,51.1,92.3,96.7,4.88,-0.0,0.007],["Jalen Beeks",165,5.9,92.2,91.0,2.94,-0.04,0.014],["Braxton Garrett",126,42.0,92.2,92.7,3.46,-0.119,-0.063],["Juan Mejia",515,8.0,92.1,93.7,3.8,0.008,0.0],["Jake Bird",308,7.0,91.9,97.7,5.57,-0.106,0.008],["Raymond Burgos",139,15.4,91.7,90.9,3.06,0.123,-0.004],["Adam Macko",250,8.9,91.7,92.9,3.66,0.031,-0.069],["Bennett Sousa",154,4.5,91.6,90.1,2.87,-0.074,-0.025],["Tanner Banks",376,11.8,91.6,92.7,3.67,-0.013,-0.06],["Jack Dreyer",482,7.5,91.5,94.7,4.4,0.004,0.019],["Sam Aldegheri",304,33.8,91.3,92.9,3.8,-0.028,-0.059],["Taijuan Walker",250,50.0,91.3,91.2,3.27,-0.049,-0.117],["Gerrit Cole",961,43.7,91.3,91.5,3.37,-0.04,-0.053],["Coleman Crow",161,32.2,91.1,91.9,3.54,0.111,-0.051],["Jason Alexander",149,37.2,91.0,93.2,4.04,-0.104,-0.027],["Kyle Nicolas",100,14.3,90.9,88.6,2.66,-0.071,-0.026],["Mitch Bratt",356,35.6,90.8,90.6,3.24,-0.086,-0.092],["Seth Halvorsen",181,5.7,90.1,92.2,3.99,0.006,-0.05],["Mitchell Parker",265,12.0,89.7,102.7,10.38,0.011,-0.008],["Max Fried",908,45.4,89.7,95.0,5.38,0.032,0.013],["Wyatt Olds",119,8.5,89.6,87.7,2.77,0.1,0.129],["Clay Holmes",799,44.4,89.4,92.7,4.48,0.037,-0.003],["Simeon Woods Richardson",565,28.2,89.3,89.2,3.26,-0.084,-0.109],["Tyler Rogers",274,4.1,89.2,85.8,2.39,-0.043,-0.022],["Bradley Blalock",124,31.0,89.0,93.5,5.02,-0.033,-0.062],["Seth Lugo",1861,58.2,88.8,92.1,4.47,-0.061,-0.042],["Hunter Bigge",134,7.4,88.7,88.6,3.27,0.024,0.044],["Austin Voth",126,42.0,88.6,89.8,3.7,-0.036,-0.076],["Cooper Hjerpe",118,29.5,87.9,85.9,2.73,-0.082,-0.012],["Jack Ralston",123,7.7,87.9,87.7,3.27,-0.125,0.002],["Hurston Waldrep",112,37.3,87.7,87.8,3.32,-0.069,0.009],["Joey Cantillo",1376,41.7,87.6,88.5,3.58,-0.046,0.033],["Cody Bolton",217,27.1,87.3,88.4,3.69,-0.054,-0.034],["Yusei Kikuchi",631,45.1,86.9,89.8,4.37,-0.029,-0.049],["Owen Murphy",107,21.4,86.7,87.6,3.58,0.032,-0.046],["Matt Brash",101,5.3,86.7,87.8,3.66,-0.049,-0.005],["Matt Wilkinson",179,22.4,86.6,87.2,3.5,-0.01,-0.065],["Luis Mey",203,7.2,86.2,85.2,2.98,-0.069,0.129],["Blake Weiman",151,9.4,85.9,89.4,4.64,0.076,-0.05],["Yunior Marte",147,29.4,85.8,89.0,4.49,-0.091,-0.042],["Alan Rangel",254,36.3,85.5,84.6,3.01,0.009,-0.007],["Abner Uribe",249,4.2,85.4,84.1,2.89,-0.045,-0.024],["Xzavion Curry",185,20.6,85.2,85.4,3.37,-0.05,-0.06],["Shaun Anderson",189,17.2,84.2,87.5,4.57,-0.021,-0.039],["Alex McFarlane",112,5.9,83.5,83.8,3.4,-0.003,0.014],["Daniel Espino",106,7.6,82.0,80.9,2.94,0.004,0.07],["Eduard Bazardo",460,6.5,82.0,85.8,4.86,-0.016,0.031],["Hogan Harris",550,7.4,81.9,84.5,4.33,-0.036,-0.004],["Taylor Rogers",464,7.2,81.7,82.8,3.71,-0.064,-0.055],["Shohei Ohtani",666,47.6,80.6,84.6,4.96,-0.011,0.046],["Sean Newcomb",709,11.8,79.0,84.2,5.65,-0.026,0.002],["Tom Cosgrove",102,6.0,78.4,84.1,6.0,-0.051,-0.065],["Anthony Bender",262,7.5,72.9,82.0,8.91,-0.083,-0.03]];
+const TOTAL_PAIRS = 353752;
+const D = RAW.map(a => ({name:a[0], pairs:a[1], ppg:a[2], ts:a[3], tsr:a[4], rel:a[5], chase:a[6]*100, whiff:a[7]*100, role:a[2]>=25?'SP':'RP'}));
+const state = {role:'all', min:200, score:'ts', q:'', sort:'ts', dir:-1, shown:25};
+const $ = id => document.getElementById(id);
+const norm = s => s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+const f1 = v => v.toFixed(1);
+const sg = v => (v>=0?'+':'−') + Math.abs(v).toFixed(1);
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+
+$('meta').textContent = TOTAL_PAIRS.toLocaleString('en-US') + ' pitch pairs from ' + D.length + ' pitchers.';
+
+function base(){ return D.filter(d => (state.role==='all'||d.role===state.role) && d.pairs>=state.min); }
+function visible(){ const q = norm(state.q.trim()); return q ? base().filter(d => norm(d.name).includes(q)) : base(); }
+
+function ranks(a){ const idx=a.map((v,i)=>[v,i]).sort((x,y)=>x[0]-y[0]); const r=new Array(a.length); let i=0;
+  while(i<idx.length){ let j=i; while(j+1<idx.length && idx[j+1][0]===idx[i][0]) j++; const avg=(i+j)/2+1; for(let k=i;k<=j;k++) r[idx[k][1]]=avg; i=j+1; } return r; }
+function pearson(x,y){ const n=x.length; if(n<3) return NaN; const mx=x.reduce((s,v)=>s+v,0)/n, my=y.reduce((s,v)=>s+v,0)/n; let sxy=0,sxx=0,syy=0;
+  for(let i=0;i<n;i++){ sxy+=(x[i]-mx)*(y[i]-my); sxx+=(x[i]-mx)**2; syy+=(y[i]-my)**2; } return sxy/Math.sqrt(sxx*syy); }
+const spearman = (x,y) => pearson(ranks(x), ranks(y));
+
+/* ---------- chart ---------- */
+let chartPts = [], geo = null;
+function drawChart(){
+  const host = $('chart'); host.textContent = '';
+  const pts = base(); chartPts = pts; const key = state.score;
+  const rho = spearman(pts.map(p=>p[key]), pts.map(p=>p.chase));
+  $('stat').innerHTML = ''; const s = $('stat');
+  s.append(pts.length + ' pitchers, Spearman correlation ');
+  const b = document.createElement('b'); b.textContent = isNaN(rho) ? 'n/a' : (rho>=0?'+':'−') + Math.abs(rho).toFixed(2); s.append(b);
+  if (!pts.length){ const e = document.createElement('div'); e.className='empty'; e.textContent='No pitchers match these filters.'; host.appendChild(e); geo=null; return; }
+  const W = host.clientWidth || 640, H = Math.round(Math.max(300, Math.min(440, W*0.58)));
+  const m = {l:48, r:14, t:12, b:46};
+  const xs = pts.map(p=>p[key]), ys = pts.map(p=>p.chase);
+  const xmin = Math.floor(Math.min(...xs,100)/5)*5, xmax = Math.ceil(Math.max(...xs,100)/5)*5;
+  const ymin = Math.floor(Math.min(...ys,0)/5)*5, ymax = Math.ceil(Math.max(...ys,0)/5)*5;
+  const X = v => m.l + (v-xmin)/(xmax-xmin)*(W-m.l-m.r), Y = v => H-m.b - (v-ymin)/(ymax-ymin)*(H-m.t-m.b);
+  geo = {X,Y,W,H,m,key};
+  const svg = el('svg', {viewBox:`0 0 ${W} ${H}`, width:W, height:H}, host);
+  const xstep = (xmax-xmin)>40 ? 10 : 5;
+  for (let v=Math.ceil(ymin/5)*5; v<=ymax; v+=5){ el('line',{x1:m.l,x2:W-m.r,y1:Y(v),y2:Y(v),stroke:'var(--grid)','stroke-width':1},svg);
+    const t = el('text',{x:m.l-8,y:Y(v)+4,'text-anchor':'end'},svg); t.textContent = v>0?'+'+v:v<0?'−'+Math.abs(v):'0'; }
+  for (let v=Math.ceil(xmin/xstep)*xstep; v<=xmax; v+=xstep){ const t = el('text',{x:X(v),y:H-m.b+18,'text-anchor':'middle'},svg); t.textContent = v; }
+  el('line',{x1:X(100),x2:X(100),y1:m.t,y2:H-m.b,stroke:'var(--muted)','stroke-width':1.5,'stroke-dasharray':'6 4'},svg);
+  el('line',{x1:m.l,x2:W-m.r,y1:Y(0),y2:Y(0),stroke:'var(--muted)','stroke-width':1.5,'stroke-dasharray':'6 4'},svg);
+  const at = el('text',{x:(m.l+W-m.r)/2,y:H-6,'text-anchor':'middle','class':'axis-title'},svg);
+  at.textContent = (key==='ts' ? 'TS+' : 'TS+ (release adjusted)') + '  (100 = average for the same pitch pairs)';
+  const yt = el('text',{x:14,y:(m.t+H-m.b)/2,'text-anchor':'middle','class':'axis-title',transform:`rotate(-90 14 ${(m.t+H-m.b)/2})`},svg);
+  yt.textContent = 'Chase vs average (points)';
+  // trend line (least squares)
+  const n = pts.length, mx = xs.reduce((a,v)=>a+v,0)/n, my = ys.reduce((a,v)=>a+v,0)/n;
+  let sxy=0,sxx=0; for (let i=0;i<n;i++){ sxy+=(xs[i]-mx)*(ys[i]-my); sxx+=(xs[i]-mx)**2; }
+  if (sxx>0){ const sl=sxy/sxx, ic=my-sl*mx, x0=Math.min(...xs), x1=Math.max(...xs);
+    el('line',{x1:X(x0),y1:Y(ic+sl*x0),x2:X(x1),y2:Y(ic+sl*x1),stroke:'var(--muted)','stroke-width':2,'stroke-linecap':'round'},svg); }
+  const q = norm(state.q.trim());
+  const g = el('g',{},svg); geo.dots = [];
+  pts.forEach(p => { const c = el('circle',{cx:X(p[key]),cy:Y(p.chase),r:4,fill:'var(--series)',stroke:'var(--surface)','stroke-width':2,'fill-opacity':q?0.35:0.8},g); geo.dots.push(c); });
+  if (q){ // emphasize matches, label up to 6
+    let shown = 0; pts.forEach((p,i) => { if (norm(p.name).includes(q)){ const c = geo.dots[i]; c.setAttribute('r',6); c.setAttribute('fill-opacity',1); c.setAttribute('stroke','var(--text)'); c.setAttribute('stroke-width',2);
+      if (shown++<6){ const lb = el('text',{x:Math.min(X(p[key])+9,W-70),y:Y(p.chase)-8,'class':'lbl'},svg); lb.textContent = p.name; } } });
+  }
+  geo.tip = document.createElement('div'); geo.tip.className = 'tip'; geo.tip.hidden = true; host.appendChild(geo.tip);
+  const move = ev => { const r = svg.getBoundingClientRect(), px = (ev.clientX-r.left)*(W/r.width), py = (ev.clientY-r.top)*(H/r.height);
+    let best=-1, bd=1e9; pts.forEach((p,i)=>{ const d=Math.hypot(X(p[key])-px, Y(p.chase)-py); if(d<bd){bd=d;best=i;} });
+    geo.dots.forEach(c => c.getAttribute('data-h') && (c.removeAttribute('data-h'), c.setAttribute('r', q && c.getAttribute('fill-opacity')==='1' ? 6 : 4)));
+    if (bd>30){ geo.tip.hidden = true; return; }
+    const p = pts[best], c = geo.dots[best]; c.setAttribute('data-h','1'); c.setAttribute('r',6.5); c.parentNode.appendChild(c);
+    const t = geo.tip; t.textContent = '';
+    const nm = document.createElement('div'); nm.className='nm'; nm.textContent = p.name; t.appendChild(nm);
+    [['TS+', f1(p.ts)],['Release adjusted', f1(p.tsr)],['Chase vs avg', sg(p.chase)+' pts'],['Pairs', String(p.pairs)]].forEach(([k,v]) => { const row = document.createElement('div'); row.className='row'; const a = document.createElement('span'); a.textContent=k; const bb = document.createElement('b'); bb.textContent=v; row.append(a,bb); t.appendChild(row); });
+    t.hidden = false; const hr = host.getBoundingClientRect(); let lx = ev.clientX-hr.left+14, ly = ev.clientY-hr.top-10;
+    if (lx + t.offsetWidth > host.clientWidth) lx = ev.clientX-hr.left-t.offsetWidth-14; t.style.left = Math.max(0,lx)+'px'; t.style.top = Math.max(0,ly)+'px'; };
+  svg.addEventListener('pointermove', move); svg.addEventListener('pointerdown', move);
+  svg.addEventListener('pointerleave', () => { geo.tip.hidden = true; geo.dots.forEach((c,i)=>{ if(c.getAttribute('data-h')){ c.removeAttribute('data-h'); c.setAttribute('r', q && c.getAttribute('fill-opacity')==='1' ? 6 : 4);} }); });
+}
+
+/* ---------- table ---------- */
+const COLS = [
+  {k:'rank', label:'#', sort:false},
+  {k:'name', label:'Pitcher', sortable:true},
+  {k:'pairs', label:'Pairs', sortable:true},
+  {k:'ts', label:'TS+', sortable:true},
+  {k:'tsr', label:'Release adj.', sortable:true},
+  {k:'rel', label:'Release gap (in)', sortable:true},
+  {k:'chase', label:'Chase vs avg', sortable:true},
+  {k:'whiff', label:'Whiffs vs avg', sortable:true},
+];
+function buildHead(){
+  const tr = $('thead'); tr.textContent = '';
+  COLS.forEach(c => { const th = document.createElement('th'); th.scope='col';
+    if (!c.sortable){ th.textContent = c.label; }
+    else { const b = document.createElement('button'); b.type='button'; b.className='th-btn'; b.dataset.k=c.k; b.append(c.label); const ar=document.createElement('span'); ar.className='arrow'; b.appendChild(ar); th.appendChild(b);
+      th.setAttribute('aria-sort', state.sort===c.k ? (state.dir<0?'descending':'ascending') : 'none'); if (state.sort!==c.k) th.removeAttribute('aria-sort'); }
+    tr.appendChild(th); });
+}
+function scoreCell(v, strong){
+  const c = document.createElement('span'); c.className='scorecell';
+  const n = document.createElement('span'); n.className='num'+(strong?' strong':''); n.textContent = f1(v);
+  const t = document.createElement('span'); t.className='track'; const b = document.createElement('span'); const w = Math.min(50, Math.abs(v-100)/25*50);
+  b.className = 'bar ' + (v>=100?'pos':'neg'); b.style.width = w+'%'; t.appendChild(b); c.append(n,t); return c;
+}
+function renderTable(){
+  buildHead();
+  const rows = visible().slice(); const k = state.sort, dir = state.dir;
+  rows.sort((a,b) => k==='name' ? dir*a.name.localeCompare(b.name) : dir*(a[k]-b[k]));
+  const tb = $('tbody'); tb.textContent = '';
+  if (!rows.length){ const tr=document.createElement('tr'); const td=document.createElement('td'); td.colSpan=COLS.length; td.className='empty'; td.style.textAlign='center'; td.textContent='No pitchers match these filters.'; tr.appendChild(td); tb.appendChild(tr); }
+  rows.slice(0, state.shown).forEach((d,i) => {
+    const tr = document.createElement('tr');
+    const add = (node, cls) => { const td = document.createElement('td'); if (cls) td.className = cls; if (typeof node==='string') td.textContent = node; else td.appendChild(node); tr.appendChild(td); return td; };
+    add(String(i+1), 'rank');
+    const nm = add(d.name, 'name'); const chip = document.createElement('span'); chip.className='chip'; chip.textContent = d.role; chip.title = d.role==='SP' ? 'Starter' : 'Reliever'; nm.appendChild(chip);
+    const pc = add(String(d.pairs)); if (d.pairs<200){ const s = document.createElement('span'); s.className='small'; s.textContent='small sample'; pc.appendChild(s); }
+    add(scoreCell(d.ts, state.score==='ts')); add(scoreCell(d.tsr, state.score==='tsr'));
+    add(f1(d.rel)); add(sg(d.chase)); add(sg(d.whiff));
+    tb.appendChild(tr);
+  });
+  const total = rows.length, shown = Math.min(state.shown, total);
+  $('count').textContent = total ? `Showing ${shown} of ${total} pitchers` : '';
+  $('more').hidden = shown >= total;
+}
+function renderAll(){ renderTable(); drawChart(); }
+
+/* ---------- wiring ---------- */
+function seg(id, onPick){ $(id).addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; [...$(id).children].forEach(x => x.setAttribute('aria-pressed', x===b?'true':'false')); onPick(b.dataset.v); }); }
+seg('roleSeg', v => { state.role = v; state.shown = 25; renderAll(); });
+seg('scoreSeg', v => { state.score = v; state.sort = v; state.dir = -1; state.shown = 25; renderAll(); });
+$('minPairs').value = String(state.min);
+$('minPairs').addEventListener('change', e => { state.min = +e.target.value; state.shown = 25; renderAll(); });
+$('q').addEventListener('input', e => { state.q = e.target.value; state.shown = 25; renderAll(); });
+$('more').addEventListener('click', () => { state.shown += 25; renderTable(); });
+$('thead').addEventListener('click', e => { const b = e.target.closest('.th-btn'); if(!b) return; const k = b.dataset.k;
+  if (state.sort===k) state.dir = -state.dir; else { state.sort = k; state.dir = (k==='name'||k==='rel') ? 1 : -1; } renderTable(); });
+let rt; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(drawChart, 80); }).observe($('chart'));
+renderAll();
+</script>
+</body>
+</html>
