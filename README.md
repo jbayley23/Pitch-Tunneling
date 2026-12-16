@@ -2,7 +2,7 @@
 
 A pitch tunneling metric built from public Statcast data, with a leaderboard of 621 MLB pitchers from the 2026 regular season.
 
-**Live page:** https://jbayley23.github.io/pitch-tunneling/
+**Live page:** [https://jbayley23.github.io/pitch-tunneling/](https://jbayley23.github.io/Pitch-Tunneling/)
 
 Pitch tunneling is the idea that two pitches should look the same to the hitter for as long as possible, then finish in very different places. There is no standard public stat for it, so this project builds one and tests whether it means anything.
 
